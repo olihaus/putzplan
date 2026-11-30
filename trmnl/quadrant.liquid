@@ -1,17 +1,11 @@
-{%- comment -%} To-do-list – Viertel {%- endcomment -%}
-<div class="layout layout--col layout--top gap--small">
-  {%- for t in tasks limit: 4 -%}
-  <div class="item {% if t.status == 'late' %}item--emphasis-3{% elsif t.status == 'today' %}item--emphasis-2{% endif %}">
-    <div class="meta"></div>
-    <div class="content">
-      <span class="title title--small">{{ t.title }}</span>
-      <span class="label label--small">{{ t.due }}</span>
-    </div>
-  </div>
-  {%- endfor -%}
-  {%- if tasks.size == 0 %}<span class="title title--small">Alles erledigt</span>{% endif -%}
+{%- comment -%} To-do-list + Kalender – Viertel: Zähler + nächster Termin {%- endcomment -%}
+<div class="layout layout--col layout--center">
+  <span class="value value--large">{{ overdue | plus: today }}</span>
+  <span class="label">{{ summary }}</span>
+  {%- if next_event %}
+  <span class="description mt--8">{% if next_event.day != 'Heute' %}{{ next_event.day }} {% endif %}{{ next_event.time }} · {{ next_event.title }}</span>
+  {%- endif %}
 </div>
 <div class="title_bar">
-  <span class="title">To-do</span>
-  <span class="instance">{{ summary }}</span>
+  <span class="title">To-do & Kalender</span>
 </div>

@@ -4,8 +4,8 @@
 
 [functions]
   node_bundler = "esbuild"
-  # web-push unverändert mitliefern statt bündeln
-  external_node_modules = ["web-push"]
+  # web-push und node-ical unverändert mitliefern statt bündeln
+  external_node_modules = ["web-push", "node-ical"]
 
 [[headers]]
   for = "/sw.js"

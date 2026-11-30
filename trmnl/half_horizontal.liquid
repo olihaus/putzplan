@@ -1,4 +1,4 @@
-{%- comment -%} To-do-list – halbe Höhe (Mashup 1 Oben / 1 Unten) {%- endcomment -%}
+{%- comment -%} To-do-list + Kalender – halbe Höhe (Mashup 1 Oben / 1 Unten): links Aufgaben, rechts Termine heute {%- endcomment -%}
 <div class="layout layout--top">
   <div class="columns">
     <div class="column">
@@ -11,22 +11,28 @@
         </div>
       </div>
       {%- endfor -%}
+      {%- if tasks.size == 0 %}<span class="title title--small">Alles erledigt</span>{% endif -%}
     </div>
     <div class="column">
-      {%- for t in tasks offset: 3 limit: 3 -%}
-      <div class="item {% if t.status == 'late' %}item--emphasis-3{% elsif t.status == 'today' %}item--emphasis-2{% endif %}">
+      {%- assign d = days | first -%}
+      {%- if d -%}
+      <span class="label label--underline">{{ d.label }}</span>
+      {%- for e in d.events limit: 3 -%}
+      <div class="item">
         <div class="meta"></div>
         <div class="content">
-          <span class="title title--small">{{ t.title }}</span>
-          <span class="label label--small {% if t.status == 'late' %}label--inverted{% else %}label--underline{% endif %}">{{ t.due }}{% if t.who != "" %} · {{ t.who }}{% endif %}</span>
+          <span class="title title--small">{{ e.title }}</span>
+          <span class="label label--small label--underline">{{ e.time }}{% if e.end != "" %}–{{ e.end }}{% endif %}</span>
         </div>
       </div>
       {%- endfor -%}
+      {%- else -%}
+      <span class="description">Keine Termine</span>
+      {%- endif -%}
     </div>
   </div>
-  {%- if tasks.size == 0 %}<span class="title">Alles erledigt</span>{% endif -%}
 </div>
 <div class="title_bar">
-  <span class="title">To-do-list</span>
+  <span class="title">To-do & Kalender</span>
   <span class="instance">{{ summary }}</span>
 </div>

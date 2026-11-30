@@ -1,9 +1,9 @@
-{%- comment -%} To-do-list – ganzer Bildschirm: links dringend, rechts demnächst {%- endcomment -%}
+{%- comment -%} To-do-list + Kalender – ganzer Bildschirm: links Aufgaben, rechts Termine {%- endcomment -%}
 <div class="layout layout--top">
   <div class="columns">
     <div class="column">
-      <span class="label label--underline">Heute & überfällig</span>
-      {%- for t in urgent -%}
+      <span class="label label--underline">Aufgaben · {{ summary }}</span>
+      {%- for t in urgent limit: 6 -%}
       <div class="item {% if t.status == 'late' %}item--emphasis-3{% else %}item--emphasis-2{% endif %}">
         <div class="meta"></div>
         <div class="content">
@@ -17,26 +17,38 @@
       </div>
       {%- endfor -%}
       {%- if urgent.size == 0 %}<span class="title title--small">Nichts fällig – alles erledigt.</span>{% endif -%}
-    </div>
-    <div class="column">
-      <span class="label label--underline">Demnächst</span>
-      {%- for t in later -%}
+      {%- assign rest = 6 | minus: urgent.size -%}
+      {%- if rest > 0 and later.size > 0 %}
+      <span class="label label--small label--gray mt--8">Demnächst</span>
+      {%- for t in later limit: rest -%}
       <div class="item">
         <div class="meta"></div>
         <div class="content">
           <span class="title title--small">{{ t.title }}</span>
-          <div class="flex gap--small">
-            <span class="label label--small label--underline">{{ t.due }}</span>
-            {%- if t.who != "" %}<span class="label label--small label--outline">{{ t.who }}</span>{% endif %}
-          </div>
+          <span class="label label--small label--underline">{{ t.due }}{% if t.who != "" %} · {{ t.who }}{% endif %}</span>
         </div>
       </div>
       {%- endfor -%}
-      {%- if later.size == 0 %}<span class="description">Keine weiteren Termine.</span>{% endif -%}
+      {%- endif %}
+    </div>
+    <div class="column">
+      {%- for d in days limit: 4 -%}
+      <span class="label label--underline {% unless forloop.first %}mt--8{% endunless %}">{{ d.label }}</span>
+      {%- for e in d.events limit: 4 -%}
+      <div class="item {% if d.label == 'Heute' %}item--emphasis-2{% endif %}">
+        <div class="meta"></div>
+        <div class="content">
+          <span class="title title--small">{{ e.title }}</span>
+          <span class="label label--small {% if e.all_day %}label--inverted{% else %}label--underline{% endif %}">{{ e.time }}{% if e.end != "" %}–{{ e.end }}{% endif %}{% if e.location != "" %} · {{ e.location }}{% endif %}</span>
+        </div>
+      </div>
+      {%- endfor -%}
+      {%- endfor -%}
+      {%- if days.size == 0 %}<span class="label label--underline">Termine</span><span class="description">{% if calendar %}Keine Termine in den nächsten Tagen.{% else %}Kein Kalender verbunden (ICAL_URLS).{% endif %}</span>{% endif -%}
     </div>
   </div>
 </div>
 <div class="title_bar">
-  <span class="title">To-do-list</span>
-  <span class="instance">{{ date_label }} · {{ summary }}</span>
+  <span class="title">To-do-list & Kalender</span>
+  <span class="instance">{{ date_label }} · Stand {{ updated }}</span>
 </div>

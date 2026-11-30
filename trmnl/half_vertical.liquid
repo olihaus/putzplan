@@ -1,24 +1,25 @@
-{%- comment -%} To-do-list – halbe Breite, z. B. rechts neben der Agenda (Mashup 1 Links / 1 Rechts) {%- endcomment -%}
-<div class="layout layout--col layout--top gap--small">
-  {%- for t in tasks -%}
+{%- comment -%} To-do-list + Kalender – halbe Breite (Mashup 1 Links / 1 Rechts): oben Aufgaben, unten Termine {%- endcomment -%}
+<div class="layout layout--col layout--top">
+  <span class="label label--underline">Aufgaben · {{ summary }}</span>
+  {%- for t in tasks limit: 4 -%}
   <div class="item {% if t.status == 'late' %}item--emphasis-3{% elsif t.status == 'today' %}item--emphasis-2{% endif %}">
     <div class="meta"></div>
     <div class="content">
       <span class="title title--small">{{ t.title }}</span>
-      <div class="flex gap--small">
-        <span class="label label--small {% if t.status == 'late' %}label--inverted{% else %}label--underline{% endif %}">{{ t.due }}</span>
-        {%- if t.who != "" %}<span class="label label--small label--outline">{{ t.who }}</span>{% endif %}
-      </div>
+      <span class="label label--small {% if t.status == 'late' %}label--inverted{% else %}label--underline{% endif %}">{{ t.due }}{% if t.who != "" %} · {{ t.who }}{% endif %}</span>
     </div>
   </div>
   {%- endfor -%}
-  {%- if tasks.size == 0 -%}
-  <span class="title">Alles erledigt</span>
-  <span class="description">Für die nächsten Tage ist nichts geplant.</span>
-  {%- endif -%}
-  {%- if more > 0 %}<span class="label label--small label--gray">+{{ more }} weitere</span>{% endif -%}
+  {%- if tasks.size == 0 %}<span class="title title--small">Alles erledigt</span>{% endif -%}
+
+  {%- for d in days limit: 2 -%}
+  <span class="label label--underline mt--8">{{ d.label }}</span>
+  {%- for e in d.events limit: 3 -%}
+  <span class="description">{{ e.time }} · {{ e.title }}</span>
+  {%- endfor -%}
+  {%- endfor -%}
 </div>
 <div class="title_bar">
-  <span class="title">To-do-list</span>
-  <span class="instance">{{ summary }}</span>
+  <span class="title">To-do & Kalender</span>
+  <span class="instance">{{ updated }}</span>
 </div>

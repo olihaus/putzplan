@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { addInterval, nextDueAfter, setupCalendar, yearDatesOf } from './schedule.mjs';
 import { pruneSubs } from './push.mjs';
 import { trmnlData } from './trmnl.mjs';
+import { calendarData } from './calendar.mjs';
 
 const UNITS = ['day', 'week', 'month', 'year'];
 const SCHEDULES = ['once', 'completion', 'fixed', 'calendar'];
@@ -183,7 +184,8 @@ export function createApi({ store, photoStore, push, teamCode, secret, trmnlKey 
         const given = url.searchParams.get('key') || (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
         const a = Buffer.from(String(given)), k = Buffer.from(trmnlKey);
         if (a.length !== k.length || !crypto.timingSafeEqual(a, k)) throw new HttpError('Falscher Schlüssel', 401);
-        const res = json(trmnlData(await load(), url.searchParams));
+        const [db, cal] = await Promise.all([load(), calendarData(url.searchParams)]);
+        const res = json({ ...trmnlData(db, url.searchParams), ...cal });
         res.headers.set('cache-control', 'no-store');
         return res;
       }
