@@ -5,13 +5,18 @@ import { localNow } from './notify.mjs';
 const USER_HUES = ['blue', 'green', 'purple', 'orange', 'pink', 'cyan', 'violet', 'lime'];
 const LIGHT = new Set(['yellow', 'lime', 'cyan', 'orange', 'gray']);
 export const inkFor = (hue) => (LIGHT.has(hue) ? 'black' : 'white');
-/** Klassen-Suffixe für Liquid: bg--{bg}, bg--{bg_light}, text--{ink} */
-export const tone = (hue) => ({
-  color: hue,
-  bg: hue === 'gray' ? 'gray-45' : hue,
-  bg_light: `${hue}-65`,
-  ink: hue === 'gray' ? 'white' : inkFor(hue),
-});
+/**
+ * Klassen-Suffixe für Liquid: bg--{bg}, text--{ink}
+ * palette=bwry (Standard): nur Schwarz/Weiss/Rot/Gelb – rötliche Töne → rot, gelbliche → gelb, Rest → schwarz
+ * palette=full: alle Framework-Farbtöne
+ */
+export function tone(hue, palette = 'bwry') {
+  if (palette !== 'full') {
+    const c = ['red', 'pink', 'purple', 'violet'].includes(hue) ? 'red' : ['yellow', 'orange', 'lime'].includes(hue) ? 'yellow' : 'black';
+    return { color: c, bg: c, ink: c === 'yellow' ? 'black' : 'white' };
+  }
+  return { color: hue, bg: hue === 'gray' ? 'gray-45' : hue, ink: hue === 'gray' ? 'white' : inkFor(hue) };
+}
 
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const MON = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
@@ -42,6 +47,7 @@ export function trmnlData(db, q, now = new Date()) {
   const personName = (q.get('person') || '').trim().toLowerCase();
   const person = personName ? db.users.find((u) => u.name.toLowerCase() === personName) : null;
   const name = (id) => db.users.find((u) => u.id === id)?.name || '';
+  const pal = q.get('palette') || 'bwry';
   const hueOf = (id) => { const i = db.users.findIndex((u) => u.id === id); return i < 0 ? 'gray' : USER_HUES[i % USER_HUES.length]; };
 
   let open = db.tasks.filter((t) => !t.completedAt);
@@ -65,7 +71,7 @@ export function trmnlData(db, q, now = new Date()) {
     status: status(t),
     who: name(t.assignee),
     who_initial: name(t.assignee).slice(0, 1).toUpperCase(),
-    ...tone(hueOf(t.assignee)),
+    ...tone(hueOf(t.assignee), pal),
   });
 
   // Aufgaben pro Person (Reihenfolge = Fälligkeit), nicht zugeteilte unter „Gemeinsam“
@@ -78,7 +84,8 @@ export function trmnlData(db, q, now = new Date()) {
   const byUser = groups.map((g) => ({
     name: g.name,
     initial: g.name.slice(0, 1).toUpperCase(),
-    ...tone(g.color),
+    ...tone(g.color, pal),
+    shared: Boolean(g.shared),
     count: g.items.length,
     urgent: g.items.filter((t) => ['late', 'today'].includes(status(t))).length,
     tasks: g.items.slice(0, perUser).map(toItem),
@@ -105,5 +112,6 @@ export function trmnlData(db, q, now = new Date()) {
     later: all.filter((t) => !['late', 'today'].includes(status(t))).slice(0, limit).map(toItem),
     more: Math.max(all.length - limit, 0),
     by_user: byUser,
+    palette: pal,
   };
 }

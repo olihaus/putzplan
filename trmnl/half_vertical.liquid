@@ -6,7 +6,7 @@
     <div class="meta"></div>
     <div class="content">
       <span class="title title--small">{{ t.title }}</span>
-      <span class="label label--small {% if t.status == 'late' %}label--error{% elsif t.status == 'today' %}label--warning{% else %}label--underline{% endif %}">{{ t.due }}{% if t.who != "" %} · {{ t.who }}{% endif %}</span>
+      <span class="label label--small {% if t.status == 'late' %}label--error{% elsif t.status == 'today' %}bg--yellow text--black{% else %}label--underline{% endif %}">{{ t.due }}{% if t.who != "" %} · {{ t.who }}{% endif %}</span>
     </div>
   </div>
   {%- endfor -%}

@@ -1,6 +1,6 @@
 {%- comment -%} To-do-list + Kalender – Viertel: Zähler + nächster Termin {%- endcomment -%}
 <div class="layout layout--col layout--center">
-  <span class="value value--large {% if overdue > 0 %}text--error{% endif %}">{{ overdue | plus: today }}</span>
+  <span class="value value--large {% if overdue > 0 %}text--red{% endif %}">{{ overdue | plus: today }}</span>
   <span class="label">{{ summary }}</span>
   {%- if next_event %}
   <span class="description mt--8">{% if next_event.day != 'Heute' %}{{ next_event.day }} {% endif %}{{ next_event.time }} · {{ next_event.title }}</span>

@@ -30,7 +30,7 @@ function dayLabel(ds, today) {
 }
 
 /** Alle Termin-Tage eines Feeds im Bereich [first, last]; mehrtägige Termine erscheinen an jedem Tag */
-function expand(data, first, last, now, color = 'blue') {
+function expand(data, first, last, now, color = 'blue', pal = 'bwry') {
   const winFrom = new Date((dayNum(first) - 1) * DAY);
   const winTo = new Date((dayNum(last) + 2) * DAY);
   const out = [];
@@ -50,7 +50,7 @@ function expand(data, first, last, now, color = 'blue') {
       const isStart = date === startDay, isEnd = date === endDay;
       const timed = !allDay && isStart;
       out.push({
-        date, title, location, ...tone(color),
+        date, title, location, ...tone(color, pal),
         all_day: allDay || !isStart,
         time: allDay ? 'ganztägig' : isStart ? hm(start) : 'läuft',
         short_time: timed ? hm(start) : '',
@@ -97,7 +97,7 @@ export async function calendarData(q, now = new Date(), fetchFn = fetch) {
 
   const off = q.get('cal') === '0' || (!urls.length && !caldavConfigured());
   const errors = [];
-  const parse = (txt, color) => { try { return expand(ical.sync.parseICS(txt), first, last, now, color); } catch { return []; } };
+  const parse = (txt, color) => { try { return expand(ical.sync.parseICS(txt), first, last, now, color, q.get('palette') || 'bwry'); } catch { return []; } };
   const icsLists = off ? [] : urls.map(async (url, i) => {
     try {
       const res = await fetchFn(url, { signal: AbortSignal.timeout(8000) });
