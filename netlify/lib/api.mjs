@@ -189,7 +189,7 @@ export function createApi({ store, photoStore, push, teamCode, secret, trmnlKey 
           if (!caldavConfigured()) throw new HttpError('CALDAV_USER / CALDAV_PASSWORD fehlen', 404);
           const needle = url.searchParams.get('event').toLowerCase();
           const { texts, errors } = await caldavTexts(new Date(Date.now() - 7 * 864e5), new Date(Date.now() + 35 * 864e5));
-          const hits = texts.filter((t) => t.split(/\r?\n/).some((l) => /^SUMMARY/i.test(l) && l.toLowerCase().includes(needle)))
+          const hits = texts.map((x) => x.text).filter((t) => t.split(/\r?\n/).some((l) => /^SUMMARY/i.test(l) && l.toLowerCase().includes(needle)))
             .map((t) => t.replace(/BEGIN:VTIMEZONE[\s\S]*?END:VTIMEZONE\r?\n?/g, '').replace(/^(ATTENDEE|ORGANIZER|DESCRIPTION|X-APPLE-STRUCTURED-LOCATION)[^\n]*\n?/gim, ''));
           return new Response(`Treffer: ${hits.length}${errors.length ? ' | ' + errors.join('; ') : ''}\n\n${hits.join('\n-----\n')}`,
             { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });

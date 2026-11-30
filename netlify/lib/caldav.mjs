@@ -41,7 +41,29 @@ async function dav(url, method, body, { depth = '0', fetchFn = fetch, trace } = 
   throw new Error('CalDAV: zu viele Weiterleitungen');
 }
 
-const PROP = (p) => `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop>${p}</d:prop></d:propfind>`;
+const PROP = (p) => `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop>${p}</d:prop></d:propfind>`;
+
+/** Kalenderfarbe (#RRGGBB[AA]) → nächster TRMNL-Farbton */
+export function hueFromHex(hex) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex || '');
+  if (!m) return 'blue';
+  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (d < 0.15) return 'gray';
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  if (max < 0.75 && h >= 15 && h < 50) return 'orange'; // braun
+  if (h >= 335 || h < 15) return 'red';
+  if (h < 40) return 'orange';
+  if (h < 65) return 'yellow';
+  if (h < 90) return 'lime';
+  if (h < 165) return 'green';
+  if (h < 195) return 'cyan';
+  if (h < 250) return 'blue';
+  if (h < 275) return 'violet';
+  if (h < 310) return 'purple';
+  return 'pink';
+}
 
 /** Alle Terminkalender des Kontos: [{ name, url }] */
 export async function listCalendars(fetchFn = fetch, trace) {
@@ -59,7 +81,7 @@ export async function listCalendars(fetchFn = fetch, trace) {
   if (!homeHref) throw new Error('CalDAV: keine Kalender gefunden');
   const home = new URL(decode(homeHref).trim(), b.url).href;
 
-  const c = await dav(home, 'PROPFIND', PROP('<d:displayname/><d:resourcetype/><c:supported-calendar-component-set/>'), { depth: '1', fetchFn, trace });
+  const c = await dav(home, 'PROPFIND', PROP('<d:displayname/><d:resourcetype/><c:supported-calendar-component-set/><a:calendar-color/>'), { depth: '1', fetchFn, trace });
   const list = [];
   for (const r of responses(c.xml)) {
     const props = okProps(r);
@@ -68,7 +90,7 @@ export async function listCalendars(fetchFn = fetch, trace) {
     const comps = inner(props, 'supported-calendar-component-set');
     if (comps !== null && comps !== '' && !/name\s*=\s*["']?VEVENT/i.test(comps)) continue; // Erinnerungslisten (VTODO) auslassen
     const href = decode(inner(r, 'href') || '').trim();
-    list.push({ name: decode(inner(props, 'displayname') || '').trim() || href, url: new URL(href, c.url).href });
+    list.push({ name: decode(inner(props, 'displayname') || '').trim() || href, url: new URL(href, c.url).href, color: hueFromHex(decode(inner(props, 'calendar-color') || '').trim()) });
   }
   if (list.length) cache = { key, at: Date.now(), list };
   return list;
@@ -78,7 +100,7 @@ const utc = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 
 /**
  * Lädt die ICS-Daten aller gewählten Kalender im Zeitraum.
- * @returns {Promise<{ texts: string[], errors: string[] }>}
+ * @returns {Promise<{ texts: {text: string, color: string}[], errors: string[] }>}
  */
 export async function caldavTexts(from, to, fetchFn = fetch) {
   const wanted = (process.env.CALDAV_CALENDARS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -102,7 +124,7 @@ export async function caldavTexts(from, to, fetchFn = fetch) {
       const { xml } = await dav(cal.url, 'REPORT', body, { depth: '1', fetchFn });
       for (const r of responses(xml)) {
         const data = inner(okProps(r), 'calendar-data');
-        if (data) texts.push(decode(data));
+        if (data) texts.push({ text: decode(data), color: cal.color });
       }
     } catch (e) {
       errors.push(`${cal.name}: ${e.message}`);

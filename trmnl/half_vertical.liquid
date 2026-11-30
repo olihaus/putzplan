@@ -6,7 +6,7 @@
     <div class="meta"></div>
     <div class="content">
       <span class="title title--small">{{ t.title }}</span>
-      <span class="label label--small {% if t.status == 'late' %}label--inverted{% else %}label--underline{% endif %}">{{ t.due }}{% if t.who != "" %} · {{ t.who }}{% endif %}</span>
+      <span class="label label--small {% if t.status == 'late' %}label--error{% elsif t.status == 'today' %}label--warning{% else %}label--underline{% endif %}">{{ t.due }}{% if t.who != "" %} · {{ t.who }}{% endif %}</span>
     </div>
   </div>
   {%- endfor -%}
@@ -15,7 +15,7 @@
   {%- for d in days limit: 2 -%}
   <span class="label label--underline mt--8">{{ d.label }}</span>
   {%- for e in d.events limit: 3 -%}
-  <span class="description">{{ e.time }} · {{ e.title }}</span>
+  <span class="description"><span class="bg--{{ e.bg }}" style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px"></span>{{ e.time }} · {{ e.title }}</span>
   {%- endfor -%}
   {%- endfor -%}
 </div>

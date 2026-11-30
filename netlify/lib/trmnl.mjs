@@ -1,6 +1,18 @@
 // Daten für ein TRMNL-Private-Plugin (Polling): offene Aufgaben, fertig formatiert für Liquid.
 import { localNow } from './notify.mjs';
 
+// Farben (TRMNL Framework v3): pro Person eine Farbe, Rot/Gelb bleiben für überfällig/heute reserviert
+const USER_HUES = ['blue', 'green', 'purple', 'orange', 'pink', 'cyan', 'violet', 'lime'];
+const LIGHT = new Set(['yellow', 'lime', 'cyan', 'orange', 'gray']);
+export const inkFor = (hue) => (LIGHT.has(hue) ? 'black' : 'white');
+/** Klassen-Suffixe für Liquid: bg--{bg}, bg--{bg_light}, text--{ink} */
+export const tone = (hue) => ({
+  color: hue,
+  bg: hue === 'gray' ? 'gray-45' : hue,
+  bg_light: `${hue}-65`,
+  ink: hue === 'gray' ? 'white' : inkFor(hue),
+});
+
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const MON = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
 const dayNum = (ds) => { const [y, m, d] = ds.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
@@ -30,6 +42,7 @@ export function trmnlData(db, q, now = new Date()) {
   const personName = (q.get('person') || '').trim().toLowerCase();
   const person = personName ? db.users.find((u) => u.name.toLowerCase() === personName) : null;
   const name = (id) => db.users.find((u) => u.id === id)?.name || '';
+  const hueOf = (id) => { const i = db.users.findIndex((u) => u.id === id); return i < 0 ? 'gray' : USER_HUES[i % USER_HUES.length]; };
 
   let open = db.tasks.filter((t) => !t.completedAt);
   if (person) open = open.filter((t) => t.assignee === person.id || !t.assignee);
@@ -52,18 +65,20 @@ export function trmnlData(db, q, now = new Date()) {
     status: status(t),
     who: name(t.assignee),
     who_initial: name(t.assignee).slice(0, 1).toUpperCase(),
+    ...tone(hueOf(t.assignee)),
   });
 
   // Aufgaben pro Person (Reihenfolge = Fälligkeit), nicht zugeteilte unter „Gemeinsam“
   const perUser = Math.min(Math.max(parseInt(q.get('per_user') ?? '6', 10) || 1, 1), 20);
   const known = new Set(db.users.map((u) => u.id));
   const groups = [
-    ...(person ? [person] : db.users).map((u) => ({ name: u.name, items: all.filter((t) => t.assignee === u.id) })),
-    { name: 'Gemeinsam', items: all.filter((t) => !t.assignee || !known.has(t.assignee)), shared: true },
+    ...(person ? [person] : db.users).map((u) => ({ name: u.name, color: hueOf(u.id), items: all.filter((t) => t.assignee === u.id) })),
+    { name: 'Gemeinsam', color: 'gray', items: all.filter((t) => !t.assignee || !known.has(t.assignee)), shared: true },
   ].filter((g) => g.items.length || !g.shared);
   const byUser = groups.map((g) => ({
     name: g.name,
     initial: g.name.slice(0, 1).toUpperCase(),
+    ...tone(g.color),
     count: g.items.length,
     urgent: g.items.filter((t) => ['late', 'today'].includes(status(t))).length,
     tasks: g.items.slice(0, perUser).map(toItem),

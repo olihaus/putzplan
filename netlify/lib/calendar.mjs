@@ -2,12 +2,14 @@
 // Quellen: ICAL_URLS (ICS-Links, kommagetrennt) und/oder CalDAV (iCloud, siehe caldav.mjs)
 import ical from 'node-ical';
 import { caldavConfigured, caldavTexts } from './caldav.mjs';
+import { tone } from './trmnl.mjs';
 
 // rrule rechnet Wiederholungen nur bei Server-Zeitzone UTC korrekt (Netlify-Standard) – sicherheitshalber erzwingen
 process.env.TZ = 'UTC';
 
 const TZ = () => process.env.APP_TIMEZONE || 'Europe/Zurich';
 const DAY = 864e5;
+const ICS_HUES = ['blue', 'green', 'purple', 'orange', 'pink', 'cyan'];
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const MON = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
 
@@ -28,7 +30,7 @@ function dayLabel(ds, today) {
 }
 
 /** Alle Termin-Tage eines Feeds im Bereich [first, last]; mehrtägige Termine erscheinen an jedem Tag */
-function expand(data, first, last, now) {
+function expand(data, first, last, now, color = 'blue') {
   const winFrom = new Date((dayNum(first) - 1) * DAY);
   const winTo = new Date((dayNum(last) + 2) * DAY);
   const out = [];
@@ -48,7 +50,7 @@ function expand(data, first, last, now) {
       const isStart = date === startDay, isEnd = date === endDay;
       const timed = !allDay && isStart;
       out.push({
-        date, title, location,
+        date, title, location, ...tone(color),
         all_day: allDay || !isStart,
         time: allDay ? 'ganztägig' : isStart ? hm(start) : 'läuft',
         short_time: timed ? hm(start) : '',
@@ -95,12 +97,12 @@ export async function calendarData(q, now = new Date(), fetchFn = fetch) {
 
   const off = q.get('cal') === '0' || (!urls.length && !caldavConfigured());
   const errors = [];
-  const parse = (txt) => { try { return expand(ical.sync.parseICS(txt), first, last, now); } catch { return []; } };
+  const parse = (txt, color) => { try { return expand(ical.sync.parseICS(txt), first, last, now, color); } catch { return []; } };
   const icsLists = off ? [] : urls.map(async (url, i) => {
     try {
       const res = await fetchFn(url, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return parse(await res.text());
+      return parse(await res.text(), ICS_HUES[i % ICS_HUES.length]);
     } catch (e) {
       errors.push(`Kalender ${i + 1}: ${e.message}`);
       return [];
@@ -111,7 +113,7 @@ export async function calendarData(q, now = new Date(), fetchFn = fetch) {
       const from = new Date((dayNum(first) - 1) * DAY), to = new Date((dayNum(last) + 2) * DAY);
       const { texts, errors: errs } = await caldavTexts(from, to, fetchFn);
       errors.push(...errs);
-      return texts.flatMap(parse);
+      return texts.flatMap((t) => parse(t.text, t.color));
     } catch (e) {
       errors.push(e.message);
       return [];

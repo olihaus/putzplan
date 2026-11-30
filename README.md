@@ -30,6 +30,7 @@ Die Schlüssel für Push (VAPID) erzeugt die App beim ersten Gebrauch selbst und
 
 ## TRMNL-Display
 Offene Aufgaben und Termine aus iCalendar-Feeds lassen sich zusammen auf einem TRMNL anzeigen.
+Farbig (TRMNL Framework v3): Termine in der Farbe ihres iCloud-Kalenders, jede Person mit eigener Farbe, überfällig rot, heute orange. Auf Graustufen-Geräten werden die Farben automatisch zu Grautönen.
 Vollbild: links ein Wochenraster (2 oder 4 Wochen, ein Feld pro Tag), rechts ein Streifen (¼) mit den Aufgaben pro Person, nach Fälligkeit sortiert.
 
 1. In Netlify die Umgebungsvariablen setzen und neu deployen:
