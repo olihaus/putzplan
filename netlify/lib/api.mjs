@@ -3,6 +3,7 @@ import { addInterval, nextDueAfter, setupCalendar, yearDatesOf } from './schedul
 import { pruneSubs } from './push.mjs';
 import { trmnlData } from './trmnl.mjs';
 import { calendarData } from './calendar.mjs';
+import { caldavConfigured, listCalendars } from './caldav.mjs';
 
 const UNITS = ['day', 'week', 'month', 'year'];
 const SCHEDULES = ['once', 'completion', 'fixed', 'calendar'];
@@ -184,6 +185,11 @@ export function createApi({ store, photoStore, push, teamCode, secret, trmnlKey 
         const given = url.searchParams.get('key') || (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
         const a = Buffer.from(String(given)), k = Buffer.from(trmnlKey);
         if (a.length !== k.length || !crypto.timingSafeEqual(a, k)) throw new HttpError('Falscher Schlüssel', 401);
+        if (url.searchParams.get('calendars') === '1') { // Einrichtungshilfe: verfügbare CalDAV-Kalender
+          if (!caldavConfigured()) throw new HttpError('CALDAV_USER / CALDAV_PASSWORD fehlen', 404);
+          const list = await listCalendars().catch((e) => { throw new HttpError(e.message, 502); });
+          return json({ calendars: list.map((c) => c.name), selected: process.env.CALDAV_CALENDARS || '(alle)' });
+        }
         const [db, cal] = await Promise.all([load(), calendarData(url.searchParams)]);
         const res = json({ ...trmnlData(db, url.searchParams), ...cal });
         res.headers.set('cache-control', 'no-store');

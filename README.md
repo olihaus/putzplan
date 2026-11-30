@@ -24,7 +24,7 @@ Push auf `main` → Netlify deployt automatisch.
 Umgebungsvariablen in Netlify:
 - `SESSION_SECRET` – langer Zufallsstring (Pflicht)
 - `TEAM_CODE` – Code für die Registrierung
-- optional `TRMNL_KEY` (für das TRMNL-Display), `ICAL_URLS` (ICS-Kalender fürs TRMNL, kommagetrennt), `APP_TIMEZONE` (Standard `Europe/Zurich`), `VAPID_SUBJECT` (Standard: Site-URL)
+- optional `TRMNL_KEY` (für das TRMNL-Display), `ICAL_URLS` (ICS-Kalender fürs TRMNL, kommagetrennt), `CALDAV_USER` / `CALDAV_PASSWORD` / `CALDAV_CALENDARS` (iCloud-Kalender privat per CalDAV), `APP_TIMEZONE` (Standard `Europe/Zurich`), `VAPID_SUBJECT` (Standard: Site-URL)
 
 Die Schlüssel für Push (VAPID) erzeugt die App beim ersten Gebrauch selbst und legt sie in Netlify Blobs ab.
 
@@ -35,6 +35,11 @@ Vollbild: links ein Wochenraster (2 oder 4 Wochen, ein Feld pro Tag), rechts ein
 1. In Netlify die Umgebungsvariablen setzen und neu deployen:
    - `TRMNL_KEY` – langer Zufallsstring
    - `ICAL_URLS` – ICS-Links, kommagetrennt (iCloud: Kalender teilen → „Öffentlicher Kalender“; Google: Einstellungen → „Privatadresse im iCal-Format“; `webcal://` geht auch)
+   - **oder privat über iCloud (CalDAV), ohne öffentlichen Kalender:**
+     - `CALDAV_USER` – Apple-ID (E-Mail)
+     - `CALDAV_PASSWORD` – app-spezifisches Passwort (account.apple.com → Anmeldung und Sicherheit → App-spezifische Passwörter)
+     - `CALDAV_CALENDARS` – optional, Kalendernamen kommagetrennt (leer = alle). Verfügbare Namen: `/api/trmnl?key=<TRMNL_KEY>&calendars=1`
+     - `CALDAV_URL` – optional für andere CalDAV-Server (z. B. Synology), Standard iCloud
 2. In TRMNL: **Plugins → Private Plugin** → Strategy **Polling**
    - Polling URL: `https://<deine-seite>.netlify.app/api/trmnl?days=7&limit=8`
    - Polling Headers: `authorization=bearer <TRMNL_KEY>`
@@ -66,7 +71,8 @@ netlify/lib/schedule.mjs         # Termin-Berechnung
 netlify/lib/push.mjs             # Web Push (VAPID)
 netlify/lib/notify.mjs           # tägliche Übersicht
 netlify/lib/trmnl.mjs            # Daten für TRMNL (Aufgaben)
-netlify/lib/calendar.mjs         # Termine aus ICS-Feeds für TRMNL
+netlify/lib/calendar.mjs         # Termine aus ICS-Feeds/CalDAV für TRMNL
+netlify/lib/caldav.mjs           # CalDAV-Zugriff (iCloud)
 trmnl/                           # Liquid-Vorlagen für TRMNL
 public/                          # Frontend, Service Worker, Icons
 ```

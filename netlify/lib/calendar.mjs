@@ -1,6 +1,7 @@
 // Termine aus iCalendar-Feeds (ICS) für das TRMNL-Display.
-// ENV: ICAL_URLS – ein oder mehrere ICS-Links, kommagetrennt (webcal:// geht auch)
+// Quellen: ICAL_URLS (ICS-Links, kommagetrennt) und/oder CalDAV (iCloud, siehe caldav.mjs)
 import ical from 'node-ical';
+import { caldavConfigured, caldavTexts } from './caldav.mjs';
 
 // rrule rechnet Wiederholungen nur bei Server-Zeitzone UTC korrekt (Netlify-Standard) – sicherheitshalber erzwingen
 process.env.TZ = 'UTC';
@@ -88,19 +89,36 @@ export async function calendarData(q, now = new Date(), fetchFn = fetch) {
   const listEnd = plusDays(today, days);
   const last = gridEnd > listEnd ? gridEnd : listEnd;
 
-  const off = q.get('cal') === '0' || !urls.length;
+  const off = q.get('cal') === '0' || (!urls.length && !caldavConfigured());
   const errors = [];
-  const lists = off ? [] : await Promise.all(urls.map(async (url, i) => {
+  const parse = (txt) => { try { return expand(ical.sync.parseICS(txt), first, last, now); } catch { return []; } };
+  const icsLists = off ? [] : urls.map(async (url, i) => {
     try {
       const res = await fetchFn(url, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return expand(ical.sync.parseICS(await res.text()), first, last, now);
+      return parse(await res.text());
     } catch (e) {
       errors.push(`Kalender ${i + 1}: ${e.message}`);
       return [];
     }
-  }));
-  const events = lists.flat().sort((a, b) => a.sort.localeCompare(b.sort)).map(({ sort, ...e }) => e);
+  });
+  const davList = off || !caldavConfigured() ? [] : [(async () => {
+    try {
+      const from = new Date((dayNum(first) - 1) * DAY), to = new Date((dayNum(last) + 2) * DAY);
+      const { texts, errors: errs } = await caldavTexts(from, to, fetchFn);
+      errors.push(...errs);
+      return texts.flatMap(parse);
+    } catch (e) {
+      errors.push(e.message);
+      return [];
+    }
+  })()];
+  const lists = await Promise.all([...icsLists, ...davList]);
+  // Doppelte (gleicher Termin aus zwei Quellen) entfernen
+  const seen = new Set();
+  const events = lists.flat()
+    .filter((e) => { const k = e.sort + e.title; return seen.has(k) ? false : seen.add(k); })
+    .sort((a, b) => a.sort.localeCompare(b.sort)).map(({ sort, ...e }) => e);
 
   // Listen-Ansicht (ab heute, ohne Vergangenes)
   const byDay = [];
