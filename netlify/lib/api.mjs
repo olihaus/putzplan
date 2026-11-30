@@ -185,6 +185,13 @@ export function createApi({ store, photoStore, push, teamCode, secret, trmnlKey 
         const given = (url.searchParams.get('key') || (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')).trim();
         const a = Buffer.from(String(given)), k = Buffer.from(trmnlKey);
         if (a.length !== k.length || !crypto.timingSafeEqual(a, k)) throw new HttpError('Falscher Schlüssel', 401);
+        if (url.searchParams.get('calendars') === 'debug') { // Diagnose: Rohantworten des CalDAV-Servers
+          if (!caldavConfigured()) throw new HttpError('CALDAV_USER / CALDAV_PASSWORD fehlen', 404);
+          const trace = [];
+          let result;
+          try { result = (await listCalendars(fetch, trace)).map((c) => c.name); } catch (e) { result = 'Fehler: ' + e.message; }
+          return json({ result, steps: trace });
+        }
         if (url.searchParams.get('calendars') === '1') { // Einrichtungshilfe: verfügbare CalDAV-Kalender
           if (!caldavConfigured()) throw new HttpError('CALDAV_USER / CALDAV_PASSWORD fehlen', 404);
           const list = await listCalendars().catch((e) => { throw new HttpError(e.message, 502); });

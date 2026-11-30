@@ -23,7 +23,7 @@ const okProps = (resp) => [...resp.matchAll(/<(?:[\w-]+:)?propstat\b[^>]*>([\s\S
   .map((m) => m[1]).filter((p) => /\s200\s/.test(inner(p, 'status') || '')).join('');
 
 // ---------- HTTP ----------
-async function dav(url, method, body, { depth = '0', fetchFn = fetch } = {}) {
+async function dav(url, method, body, { depth = '0', fetchFn = fetch, trace } = {}) {
   const auth = 'Basic ' + Buffer.from(`${process.env.CALDAV_USER}:${process.env.CALDAV_PASSWORD}`).toString('base64');
   let target = url;
   for (let hop = 0; hop < 5; hop++) {
@@ -34,7 +34,9 @@ async function dav(url, method, body, { depth = '0', fetchFn = fetch } = {}) {
     if ([301, 302, 307, 308].includes(res.status) && res.headers.get('location')) { target = new URL(res.headers.get('location'), target).href; continue; }
     if (res.status === 401) throw new Error('CalDAV: Anmeldung abgelehnt – Apple-ID oder app-spezifisches Passwort prüfen');
     if (res.status !== 207 && !res.ok) throw new Error(`CalDAV HTTP ${res.status}`);
-    return { xml: await res.text(), url: target };
+    const xml = await res.text();
+    trace?.push({ method, depth, url: target, status: res.status, xml: xml.slice(0, 4000) });
+    return { xml, url: target };
   }
   throw new Error('CalDAV: zu viele Weiterleitungen');
 }
@@ -42,33 +44,33 @@ async function dav(url, method, body, { depth = '0', fetchFn = fetch } = {}) {
 const PROP = (p) => `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop>${p}</d:prop></d:propfind>`;
 
 /** Alle Terminkalender des Kontos: [{ name, url }] */
-export async function listCalendars(fetchFn = fetch) {
+export async function listCalendars(fetchFn = fetch, trace) {
   const key = `${process.env.CALDAV_URL}|${process.env.CALDAV_USER}`;
-  if (cache?.key === key && Date.now() - cache.at < 6 * 3600e3) return cache.list;
+  if (!trace && cache?.key === key && Date.now() - cache.at < 6 * 3600e3) return cache.list;
 
   const base = process.env.CALDAV_URL || DEFAULT_URL;
-  const a = await dav(base, 'PROPFIND', PROP('<d:current-user-principal/>'), { fetchFn });
+  const a = await dav(base, 'PROPFIND', PROP('<d:current-user-principal/>'), { fetchFn, trace });
   const principalHref = inner(inner(a.xml, 'current-user-principal') || '', 'href');
   if (!principalHref) throw new Error('CalDAV: kein Benutzerkonto gefunden');
   const principal = new URL(decode(principalHref).trim(), a.url).href;
 
-  const b = await dav(principal, 'PROPFIND', PROP('<c:calendar-home-set/>'), { fetchFn });
+  const b = await dav(principal, 'PROPFIND', PROP('<c:calendar-home-set/>'), { fetchFn, trace });
   const homeHref = inner(inner(b.xml, 'calendar-home-set') || '', 'href');
   if (!homeHref) throw new Error('CalDAV: keine Kalender gefunden');
   const home = new URL(decode(homeHref).trim(), b.url).href;
 
-  const c = await dav(home, 'PROPFIND', PROP('<d:displayname/><d:resourcetype/><c:supported-calendar-component-set/>'), { depth: '1', fetchFn });
+  const c = await dav(home, 'PROPFIND', PROP('<d:displayname/><d:resourcetype/><c:supported-calendar-component-set/>'), { depth: '1', fetchFn, trace });
   const list = [];
   for (const r of responses(c.xml)) {
     const props = okProps(r);
     const type = inner(props, 'resourcetype') || '';
     if (!/<(?:[\w-]+:)?calendar\b/i.test(type)) continue;
     const comps = inner(props, 'supported-calendar-component-set');
-    if (comps !== null && comps !== '' && !/name="VEVENT"/i.test(comps)) continue; // Erinnerungslisten (VTODO) auslassen
+    if (comps !== null && comps !== '' && !/name\s*=\s*["']?VEVENT/i.test(comps)) continue; // Erinnerungslisten (VTODO) auslassen
     const href = decode(inner(r, 'href') || '').trim();
     list.push({ name: decode(inner(props, 'displayname') || '').trim() || href, url: new URL(href, c.url).href });
   }
-  cache = { key, at: Date.now(), list };
+  if (list.length) cache = { key, at: Date.now(), list };
   return list;
 }
 
