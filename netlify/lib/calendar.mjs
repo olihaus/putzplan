@@ -9,7 +9,7 @@ process.env.TZ = 'UTC';
 
 const TZ = () => process.env.APP_TIMEZONE || 'Europe/Zurich';
 const DAY = 864e5;
-const ICS_HUES = ['blue', 'green', 'purple', 'orange', 'pink', 'cyan'];
+const ICS_HUES = ['blue', 'red', 'orange', 'yellow', 'green', 'purple'];
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const MON = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
 
@@ -55,9 +55,11 @@ function expand(data, first, last, now, color = 'blue', pal = 'bwry') {
         time: allDay ? 'ganztägig' : isStart ? hm(start) : 'läuft',
         short_time: timed ? hm(start) : '',
         end: !allDay && isStart && isEnd && end ? hm(end) : '',
+        end_time: !allDay && end ? hm(end) : '',
+        is_start: isStart, is_end: isEnd,
         multi_day: endDay > startDay,
         past: allDay ? date < ymd(now) : (isEnd && end ? end < now : date < ymd(now)),
-        sort: date + (timed ? '1' + hm(start) : '0'),
+        sort: date + (timed ? '2' + hm(start) : (endDay > startDay ? '0' + startDay : '1')) + title,
       });
     }
   };

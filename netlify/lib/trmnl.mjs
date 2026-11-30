@@ -7,15 +7,17 @@ const LIGHT = new Set(['yellow', 'lime', 'cyan', 'orange', 'gray']);
 export const inkFor = (hue) => (LIGHT.has(hue) ? 'black' : 'white');
 /**
  * Klassen-Suffixe für Liquid: bg--{bg}, text--{ink}
- * palette=bwry (Standard): nur Schwarz/Weiss/Rot/Gelb – rötliche Töne → rot, gelbliche → gelb, Rest → schwarz
+ * palette=bwry (Standard): Schwarz/Weiss/Rot/Gelb (+ Orange als Raster) – rötlich → rot, orange → orange, gelblich → gelb, Rest → schwarz
  * palette=full: alle Framework-Farbtöne
  */
 export function tone(hue, palette = 'bwry') {
   if (palette !== 'full') {
-    const c = ['red', 'pink', 'purple', 'violet'].includes(hue) ? 'red' : ['yellow', 'orange', 'lime'].includes(hue) ? 'yellow' : 'black';
-    return { color: c, bg: c, ink: c === 'yellow' ? 'black' : 'white' };
+    // Orange wird auf BWRY als Rot/Gelb-Raster gedruckt → weisse Schrift mit schwarzer Kontur
+    const c = ['red', 'pink', 'purple', 'violet'].includes(hue) ? 'red' : hue === 'orange' ? 'orange'
+      : ['yellow', 'lime'].includes(hue) ? 'yellow' : 'black';
+    return { color: c, bg: c, ink: c === 'yellow' ? 'black' : 'white', stroke: c === 'orange' };
   }
-  return { color: hue, bg: hue === 'gray' ? 'gray-45' : hue, ink: hue === 'gray' ? 'white' : inkFor(hue) };
+  return { color: hue, bg: hue === 'gray' ? 'gray-45' : hue, ink: hue === 'gray' ? 'white' : inkFor(hue), stroke: false };
 }
 
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];

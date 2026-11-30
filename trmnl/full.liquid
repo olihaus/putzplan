@@ -1,32 +1,39 @@
 {%- comment -%}
   To-do-list + Kalender – ganzer Bildschirm (Framework v3, für Schwarz/Weiss/Rot/Gelb; palette=full für mehr Farben)
-  Links (¾): Wochenraster Mo–So über 2 oder 4 Wochen (URL-Parameter weeks=2|4), Termine in Kalenderfarbe
-  Rechts (¼): Aufgaben pro Person (Personenfarbe), nach Fälligkeit sortiert
+  Links (¾): Wochenraster Mo–So über 2 oder 4 Wochen (weeks=2|4)
+    – ganztägige Termine als Farbbalken, mehrtägige durchgehend
+    – Termine mit Uhrzeit: Farbstreifen links, Titel + Zeit mehrzeilig
+  Rechts (¼): Aufgaben pro Person, nach Fälligkeit sortiert
 {%- endcomment -%}
 <style>
   .tc { display: flex; gap: 10px; height: 100%; width: 100%; }
   .tc-cal { flex: 3; display: flex; flex-direction: column; min-width: 0; }
   .tc-head, .tc-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .tc-head span { font-size: 12px; font-weight: 700; text-align: center; padding-bottom: 2px; }
-  .tc-weeks { flex: 1; display: grid; grid-auto-rows: minmax(0, 1fr); border-top: 2px solid; border-left: 1px solid; }
-  .tc-day { border-right: 1px solid; border-bottom: 1px solid; padding: 1px 3px; overflow: hidden; min-width: 0; }
-  .tc-num { font-size: 13px; font-weight: 700; line-height: 1.25; }
-  .tc-today { margin: -1px -3px 2px; padding: 1px 3px; }
-  .tc-ev { font-size: 11px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tc-ev b { font-weight: 700; }
-  .tc-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 2px; vertical-align: 1px; }
-  .tc-allday { padding: 0 3px; margin-bottom: 1px; border-radius: 3px; font-weight: 600; }
+  .tc-head span { font-size: 13px; font-weight: 700; text-align: center; padding-bottom: 3px; }
+  .tc-weeks { flex: 1; display: grid; grid-auto-rows: minmax(0, 1fr); border-top: 1px dotted; }
+  .tc-day { border-bottom: 1px dotted; border-left: 1px dotted; padding: 2px 3px; overflow: hidden; min-width: 0; }
+  .tc-week .tc-day:first-child { border-left: none; }
+  .tc-num { text-align: right; font-size: 12px; line-height: 1; margin-bottom: 3px; }
+  .tc-num span { display: inline-block; padding: 2px 3px; border-radius: 3px; }
+
+  .tc-ev { font-size: 11px; line-height: 1.2; margin-bottom: 3px; overflow-wrap: break-word; hyphens: auto; }
+  .tc-allday { padding: 1px 3px; border-radius: 3px; font-weight: 600; }
+  .tc-multi { white-space: nowrap; overflow: hidden; }
+  .tc-cont-l { margin-left: -4px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .tc-cont-r { margin-right: -4px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .tc-stroke { text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000, -1px -1px #000; }
   .tc-outline { border: 1.5px solid; }
+  .tc-timed { display: flex; gap: 3px; }
+  .tc-stripe { flex: none; width: 3px; border-radius: 1px; }
+  .tc-timed small { display: block; font-size: 10px; }
   .tc-more { font-size: 10px; font-style: italic; }
-  .tc-w2 .tc-ev { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; margin-bottom: 1px; }
-  .tc-w4 .tc-ev { font-size: 10px; line-height: 1.2; }
-  .tc-w4 .tc-num { font-size: 12px; }
+  .tc-w4 .tc-ev { font-size: 10px; margin-bottom: 2px; }
 
   .tc-tasks { flex: 1; min-width: 0; border-left: 2px solid; padding-left: 8px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
   .tc-user { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; padding: 1px 5px; border-radius: 3px; margin-bottom: 2px; }
-  .tc-task { display: flex; gap: 4px; font-size: 12px; line-height: 1.35; }
-  .tc-task .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tc-task .d { flex: none; font-size: 11px; padding: 0 3px; border-radius: 2px; }
+  .tc-task { display: flex; gap: 4px; font-size: 12px; line-height: 1.3; margin-bottom: 1px; }
+  .tc-task .t { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+  .tc-task .d { flex: none; align-self: flex-start; font-size: 11px; padding: 0 3px; border-radius: 2px; }
   .tc-late .t, .tc-due .t { font-weight: 700; }
   .tc-note { font-size: 11px; font-style: italic; }
 </style>
@@ -34,27 +41,30 @@
 {%- if week_count > 2 -%}{%- assign maxev = 4 -%}{%- else -%}{%- assign maxev = 7 -%}{%- endif -%}
 
 <div class="layout layout--top layout--stretch-x">
-  <div class="tc">
-    <div class="tc-cal {% if week_count > 2 %}tc-w4{% else %}tc-w2{% endif %}">
-      <div class="tc-head">{% for w in weekdays %}<span class="{% if forloop.index > 5 %}text--red{% endif %}">{{ w }}</span>{% endfor %}</div>
+  <div class="tc" lang="de">
+    <div class="tc-cal {% if week_count > 2 %}tc-w4{% endif %}">
+      <div class="tc-head">{% for w in weekdays %}<span>{{ w }}</span>{% endfor %}</div>
       <div class="tc-weeks" style="grid-template-rows: repeat({{ week_count }}, minmax(0, 1fr));">
         {%- for wk in weeks -%}
         <div class="tc-week">
           {%- for d in wk.days -%}
+          {%- assign monday = forloop.first -%}{%- assign sunday = forloop.last -%}
           <div class="tc-day">
-            <div class="tc-num {% if d.is_today %}tc-today bg--red text--white{% endif %}">
-              {{ d.day }}{% if d.first_of_month or forloop.first and forloop.parentloop.first %}. {{ d.month }}{% endif %}
-            </div>
+            <div class="tc-num"><span class="{% if d.is_today %}bg--black text--white{% endif %}">{{ d.day }}{% if d.first_of_month %}. {{ d.month }}{% endif %}</span></div>
             {%- if d.count > maxev -%}{%- assign lim = maxev | minus: 1 -%}{%- else -%}{%- assign lim = maxev -%}{%- endif -%}
             {%- for e in d.events limit: lim -%}
               {%- if e.all_day -%}
+                {%- capture cls -%}tc-ev tc-allday{% if e.multi_day %} tc-multi{% unless e.is_start or monday %} tc-cont-l{% endunless %}{% unless e.is_end or sunday %} tc-cont-r{% endunless %}{% endif %}{%- endcapture -%}
                 {%- if d.past -%}
-                <div class="tc-ev tc-allday tc-outline">{{ e.title }}</div>
+                <div class="{{ cls }} tc-outline">{% if e.is_start or monday or e.multi_day == false %}{{ e.title }}{% else %}&nbsp;{% endif %}</div>
                 {%- else -%}
-                <div class="tc-ev tc-allday bg--{{ e.bg }} text--{{ e.ink }}">{{ e.title }}</div>
+                <div class="{{ cls }} bg--{{ e.bg }} text--{{ e.ink }}{% if e.stroke %} tc-stroke{% endif %}">{% if e.is_start or monday or e.multi_day == false %}{{ e.title }}{% else %}&nbsp;{% endif %}</div>
                 {%- endif -%}
               {%- else -%}
-              <div class="tc-ev"><span class="tc-dot bg--{{ e.bg }}"></span><b>{{ e.short_time }}</b> {{ e.title }}</div>
+              <div class="tc-ev tc-timed">
+                <span class="tc-stripe bg--{{ e.bg }}"></span>
+                <span>{{ e.title }}<small>{{ e.short_time }}{% if e.end_time != "" %} – {{ e.end_time }}{% endif %}</small></span>
+              </div>
               {%- endif -%}
             {%- endfor -%}
             {%- if d.count > maxev %}<div class="tc-more">+{{ d.count | minus: lim }} weitere</div>{% endif -%}
