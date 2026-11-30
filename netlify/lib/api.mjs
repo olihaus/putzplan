@@ -182,7 +182,7 @@ export function createApi({ store, photoStore, push, teamCode, secret, trmnlKey 
       // --- TRMNL-Display (eigener Schlüssel, nur lesend) ---
       if (parts[0] === 'trmnl' && method === 'GET') {
         if (!trmnlKey) throw new HttpError('TRMNL ist nicht eingerichtet (TRMNL_KEY fehlt)', 404);
-        const given = url.searchParams.get('key') || (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+        const given = (url.searchParams.get('key') || (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')).trim();
         const a = Buffer.from(String(given)), k = Buffer.from(trmnlKey);
         if (a.length !== k.length || !crypto.timingSafeEqual(a, k)) throw new HttpError('Falscher Schlüssel', 401);
         if (url.searchParams.get('calendars') === '1') { // Einrichtungshilfe: verfügbare CalDAV-Kalender
