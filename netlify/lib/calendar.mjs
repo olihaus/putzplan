@@ -63,7 +63,11 @@ function expand(data, first, last, now) {
   for (const ev of Object.values(data)) {
     if (ev.type !== 'VEVENT' || ev.status === 'CANCELLED') continue;
     if (!ev.rrule) { add(ev, ev.start, ev.end); continue; }
-    const dur = ev.end && ev.start ? ev.end - ev.start : 0;
+    let dur = ev.end && ev.start ? ev.end - ev.start : 0;
+    // Folge länger als ihr Wiederholungsabstand (z. B. „Ende“ statt „Wiederholung beenden“ gesetzt) → eintägig
+    const { freq, interval } = ev.rrule.options || {};
+    const periodDays = ({ 0: 365, 1: 28, 2: 7, 3: 1 }[freq] ?? 1) * (interval || 1);
+    if (dur >= periodDays * DAY) dur = ev.datetype === 'date' ? DAY : 0;
     for (const occ of ev.rrule.between(new Date(winFrom - 30 * DAY), winTo, true)) {
       const key = occ.toISOString().slice(0, 10);
       if (ev.exdate && (ev.exdate[key] || Object.values(ev.exdate).some((x) => +x === +occ))) continue;
