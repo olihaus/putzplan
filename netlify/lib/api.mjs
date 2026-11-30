@@ -3,7 +3,7 @@ import { addInterval, nextDueAfter, setupCalendar, yearDatesOf } from './schedul
 import { pruneSubs } from './push.mjs';
 import { trmnlData } from './trmnl.mjs';
 import { calendarData } from './calendar.mjs';
-import { caldavConfigured, listCalendars } from './caldav.mjs';
+import { caldavConfigured, listCalendars, caldavTexts } from './caldav.mjs';
 
 const UNITS = ['day', 'week', 'month', 'year'];
 const SCHEDULES = ['once', 'completion', 'fixed', 'calendar'];
@@ -185,6 +185,15 @@ export function createApi({ store, photoStore, push, teamCode, secret, trmnlKey 
         const given = (url.searchParams.get('key') || (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')).trim();
         const a = Buffer.from(String(given)), k = Buffer.from(trmnlKey);
         if (a.length !== k.length || !crypto.timingSafeEqual(a, k)) throw new HttpError('Falscher Schlüssel', 401);
+        if (url.searchParams.get('event')) { // Diagnose: Rohdaten eines Termins (Suche im Titel)
+          if (!caldavConfigured()) throw new HttpError('CALDAV_USER / CALDAV_PASSWORD fehlen', 404);
+          const needle = url.searchParams.get('event').toLowerCase();
+          const { texts, errors } = await caldavTexts(new Date(Date.now() - 7 * 864e5), new Date(Date.now() + 35 * 864e5));
+          const hits = texts.filter((t) => t.split(/\r?\n/).some((l) => /^SUMMARY/i.test(l) && l.toLowerCase().includes(needle)))
+            .map((t) => t.replace(/BEGIN:VTIMEZONE[\s\S]*?END:VTIMEZONE\r?\n?/g, '').replace(/^(ATTENDEE|ORGANIZER|DESCRIPTION|X-APPLE-STRUCTURED-LOCATION)[^\n]*\n?/gim, ''));
+          return new Response(`Treffer: ${hits.length}${errors.length ? ' | ' + errors.join('; ') : ''}\n\n${hits.join('\n-----\n')}`,
+            { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+        }
         if (url.searchParams.get('calendars') === 'debug') { // Diagnose: Rohantworten des CalDAV-Servers
           if (!caldavConfigured()) throw new HttpError('CALDAV_USER / CALDAV_PASSWORD fehlen', 404);
           const trace = [];
