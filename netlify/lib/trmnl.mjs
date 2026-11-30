@@ -19,7 +19,8 @@ function dueLabel(ds, today) {
 
 /**
  * @param {object} db
- * @param {URLSearchParams} q  person=<Name>, days=<Tage voraus, Std. 7>, limit=<Std. 10>, undated=0|1
+ * @param {URLSearchParams} q  person=<Name>, days=<Tage voraus, Std. 7>, limit=<Std. 10>, undated=0|1,
+ *                            per_user=<Aufgaben pro Person im Streifen, Std. 6>
  */
 export function trmnlData(db, q, now = new Date()) {
   const { date: today } = localNow(now);
@@ -53,6 +54,22 @@ export function trmnlData(db, q, now = new Date()) {
     who_initial: name(t.assignee).slice(0, 1).toUpperCase(),
   });
 
+  // Aufgaben pro Person (Reihenfolge = Fälligkeit), nicht zugeteilte unter „Gemeinsam“
+  const perUser = Math.min(Math.max(parseInt(q.get('per_user') ?? '6', 10) || 1, 1), 20);
+  const known = new Set(db.users.map((u) => u.id));
+  const groups = [
+    ...(person ? [person] : db.users).map((u) => ({ name: u.name, items: all.filter((t) => t.assignee === u.id) })),
+    { name: 'Gemeinsam', items: all.filter((t) => !t.assignee || !known.has(t.assignee)), shared: true },
+  ].filter((g) => g.items.length || !g.shared);
+  const byUser = groups.map((g) => ({
+    name: g.name,
+    initial: g.name.slice(0, 1).toUpperCase(),
+    count: g.items.length,
+    urgent: g.items.filter((t) => ['late', 'today'].includes(status(t))).length,
+    tasks: g.items.slice(0, perUser).map(toItem),
+    more: Math.max(g.items.length - perUser, 0),
+  }));
+
   const count = (s) => all.filter((t) => status(t) === s).length;
   const overdue = count('late'), dueToday = count('today'), soon = count('soon');
   const parts = [];
@@ -72,5 +89,6 @@ export function trmnlData(db, q, now = new Date()) {
     urgent: all.filter((t) => ['late', 'today'].includes(status(t))).slice(0, limit).map(toItem),
     later: all.filter((t) => !['late', 'today'].includes(status(t))).slice(0, limit).map(toItem),
     more: Math.max(all.length - limit, 0),
+    by_user: byUser,
   };
 }

@@ -30,6 +30,7 @@ Die Schlüssel für Push (VAPID) erzeugt die App beim ersten Gebrauch selbst und
 
 ## TRMNL-Display
 Offene Aufgaben und Termine aus iCalendar-Feeds lassen sich zusammen auf einem TRMNL anzeigen.
+Vollbild: links ein Wochenraster (2 oder 4 Wochen, ein Feld pro Tag), rechts ein Streifen (¼) mit den Aufgaben pro Person, nach Fälligkeit sortiert.
 
 1. In Netlify die Umgebungsvariablen setzen und neu deployen:
    - `TRMNL_KEY` – langer Zufallsstring
@@ -45,7 +46,9 @@ Parameter der URL:
 - `limit` – maximale Anzahl Einträge (Standard 10)
 - `person` – Name, um nur deren Aufgaben + nicht zugeteilte zu zeigen
 - `undated=0` – Aufgaben ohne Termin ausblenden
-- `caldays` – wie viele Tage Termine voraus (Standard 7)
+- `weeks` – Wochen im Kalenderraster der Vollbild-Ansicht, z. B. `2` oder `4` (Standard 2, ab Montag dieser Woche)
+- `per_user` – Aufgaben pro Person im rechten Streifen (Standard 6)
+- `caldays` – wie viele Tage Termine voraus in den kleinen Ansichten (Standard 7)
 - `cal=0` – Kalender ausblenden
 
 Das Projekt muss in Netlify öffentlich sein, sonst kann TRMNL die Daten nicht abrufen. Der Schlüssel gibt nur Lesezugriff auf offene Aufgaben und die Termine der konfigurierten Kalender.

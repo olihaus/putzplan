@@ -13,7 +13,9 @@ const MON = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Se
 const ymd = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const hm = (d) => new Intl.DateTimeFormat('de-CH', { timeZone: TZ(), hour: '2-digit', minute: '2-digit' }).format(d);
 const dayNum = (ds) => { const [y, m, d] = ds.split('-').map(Number); return Date.UTC(y, m - 1, d) / DAY; };
-const plusDays = (ds, n) => new Date((dayNum(ds) + n) * DAY).toISOString().slice(0, 10);
+const fromNum = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+const plusDays = (ds, n) => fromNum(dayNum(ds) + n);
+const dow = (ds) => new Date(dayNum(ds) * DAY).getUTCDay();
 const text = (v) => (v && typeof v === 'object' ? v.val : v) || '';
 
 function dayLabel(ds, today) {
@@ -21,13 +23,12 @@ function dayLabel(ds, today) {
   if (diff === 0) return 'Heute';
   if (diff === 1) return 'Morgen';
   const [, m, d] = ds.split('-').map(Number);
-  return `${WD[new Date(dayNum(ds) * DAY).getUTCDay()]}, ${d}. ${MON[m - 1]}`;
+  return `${WD[dow(ds)]}, ${d}. ${MON[m - 1]}`;
 }
 
-/** Alle Vorkommen eines Feeds im Zeitraum [today, today+days] */
-function expand(data, today, days, now) {
-  const last = plusDays(today, days);
-  const winFrom = new Date((dayNum(today) - 1) * DAY);
+/** Alle Termin-Tage eines Feeds im Bereich [first, last]; mehrtägige Termine erscheinen an jedem Tag */
+function expand(data, first, last, now) {
+  const winFrom = new Date((dayNum(first) - 1) * DAY);
   const winTo = new Date((dayNum(last) + 2) * DAY);
   const out = [];
 
@@ -35,21 +36,27 @@ function expand(data, today, days, now) {
     if (!start) return;
     const allDay = ev.datetype === 'date';
     const startDay = allDay ? start.toISOString().slice(0, 10) : ymd(start);
-    // ganztägiges DTEND ist exklusiv
-    const endDay = end ? (allDay ? plusDays(end.toISOString().slice(0, 10), -1) : ymd(end)) : startDay;
-    if (endDay < today || startDay > last) return;
-    if (!allDay && end && end < now && startDay <= today && endDay <= today) return; // heute schon vorbei
-    const shown = startDay < today ? today : startDay;
-    out.push({
-      date: shown,
-      title: text(ev.summary) || '(ohne Titel)',
-      location: text(ev.location),
-      all_day: allDay,
-      time: allDay ? 'ganztägig' : startDay < shown ? 'läuft' : hm(start),
-      end: allDay || !end || endDay !== shown ? '' : hm(end),
-      multi_day: endDay > startDay,
-      sort: shown + (allDay || startDay < shown ? '0' : '1' + hm(start)),
-    });
+    let endDay = end ? (allDay ? plusDays(end.toISOString().slice(0, 10), -1) : ymd(end)) : startDay; // DTEND exklusiv
+    if (!allDay && end && endDay > startDay && hm(end) === '00:00') endDay = plusDays(endDay, -1); // endet um Mitternacht
+    if (endDay < startDay) endDay = startDay;
+    if (endDay < first || startDay > last) return;
+    const title = text(ev.summary) || '(ohne Titel)';
+    const location = text(ev.location);
+    for (let n = Math.max(dayNum(startDay), dayNum(first)); n <= Math.min(dayNum(endDay), dayNum(last)); n++) {
+      const date = fromNum(n);
+      const isStart = date === startDay, isEnd = date === endDay;
+      const timed = !allDay && isStart;
+      out.push({
+        date, title, location,
+        all_day: allDay || !isStart,
+        time: allDay ? 'ganztägig' : isStart ? hm(start) : 'läuft',
+        short_time: timed ? hm(start) : '',
+        end: !allDay && isStart && isEnd && end ? hm(end) : '',
+        multi_day: endDay > startDay,
+        past: allDay ? date < ymd(now) : (isEnd && end ? end < now : date < ymd(now)),
+        sort: date + (timed ? '1' + hm(start) : '0'),
+      });
+    }
   };
 
   for (const ev of Object.values(data)) {
@@ -64,47 +71,76 @@ function expand(data, today, days, now) {
       add(ev, occ, new Date(+occ + dur));
     }
   }
-  // Ausnahmen (RECURRENCE-ID), deren Datum ausserhalb der Regel verschoben wurde, sind oben bereits abgedeckt
   return out;
 }
 
 /**
- * @param {URLSearchParams} q  caldays=<Tage voraus, Std. 7>, cal=0 → aus
+ * @param {URLSearchParams} q  caldays=<Tage voraus für Listen, Std. 7>, weeks=<Wochen im Raster, Std. 2>, cal=0 → aus
  */
 export async function calendarData(q, now = new Date(), fetchFn = fetch) {
   const urls = (process.env.ICAL_URLS || '').split(',').map((u) => u.trim().replace(/^webcal:/i, 'https:')).filter(Boolean);
-  const empty = { calendar: false, days: [], today_events: [], next_event: null, event_count: 0, cal_error: '' };
-  if (!urls.length || q.get('cal') === '0') return empty;
-
   const days = Math.min(Math.max(parseInt(q.get('caldays') ?? '7', 10) || 0, 0), 31);
+  const weekCount = Math.min(Math.max(parseInt(q.get('weeks') ?? '2', 10) || 2, 1), 6);
   const today = ymd(now);
+  const gridStart = plusDays(today, -((dow(today) + 6) % 7)); // Montag dieser Woche
+  const gridEnd = plusDays(gridStart, weekCount * 7 - 1);
+  const first = gridStart < today ? gridStart : today;
+  const listEnd = plusDays(today, days);
+  const last = gridEnd > listEnd ? gridEnd : listEnd;
+
+  const off = q.get('cal') === '0' || !urls.length;
   const errors = [];
-  const lists = await Promise.all(urls.map(async (url, i) => {
+  const lists = off ? [] : await Promise.all(urls.map(async (url, i) => {
     try {
       const res = await fetchFn(url, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return expand(ical.sync.parseICS(await res.text()), today, days, now);
+      return expand(ical.sync.parseICS(await res.text()), first, last, now);
     } catch (e) {
       errors.push(`Kalender ${i + 1}: ${e.message}`);
       return [];
     }
   }));
+  const events = lists.flat().sort((a, b) => a.sort.localeCompare(b.sort)).map(({ sort, ...e }) => e);
 
-  const events = lists.flat().sort((a, b) => a.sort.localeCompare(b.sort));
+  // Listen-Ansicht (ab heute, ohne Vergangenes)
   const byDay = [];
-  for (const { sort, ...e } of events) {
+  for (const e of events) {
+    if (e.date < today || e.date > listEnd || e.past) continue;
     let g = byDay.at(-1);
     if (!g || g.date !== e.date) byDay.push((g = { date: e.date, label: dayLabel(e.date, today), events: [] }));
     g.events.push(e);
   }
   const todayEvents = byDay[0]?.date === today ? byDay[0].events : [];
   const flat = byDay.flatMap((d) => d.events.map((e) => ({ ...e, day: d.label })));
+
+  // Wochenraster (Mo–So), immer vollständig, auch ohne Kalender
+  const weeks = [];
+  for (let w = 0; w < weekCount; w++) {
+    const wd = [];
+    for (let i = 0; i < 7; i++) {
+      const date = plusDays(gridStart, w * 7 + i);
+      const [, m, d] = date.split('-').map(Number);
+      const evs = events.filter((e) => e.date === date);
+      wd.push({
+        date, day: d, month: MON[m - 1], weekday: WD[dow(date)],
+        first_of_month: d === 1, is_today: date === today, past: date < today, weekend: i >= 5,
+        events: evs, count: evs.length,
+      });
+    }
+    weeks.push({ days: wd });
+  }
+  const [, sm] = gridStart.split('-').map(Number), [, em] = gridEnd.split('-').map(Number);
+
   return {
-    calendar: true,
+    calendar: !off,
     days: byDay,
     today_events: todayEvents,
-    next_event: flat.find((e) => !e.all_day && e.time !== 'läuft') || flat[0] || null,
-    event_count: events.length,
+    next_event: flat.find((e) => !e.all_day) || flat[0] || null,
+    event_count: byDay.reduce((n, d) => n + d.events.length, 0),
+    weeks,
+    week_count: weekCount,
+    weekdays: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'],
+    range_label: sm === em ? MON[sm - 1] : `${MON[sm - 1]} – ${MON[em - 1]}`,
     cal_error: errors.join('; '),
   };
 }
