@@ -6,7 +6,8 @@
 //   CALDAV_URL        optional, Standard https://caldav.icloud.com/
 
 const DEFAULT_URL = 'https://caldav.icloud.com/';
-let cache = null; // Kalenderliste zwischenspeichern, solange die Function warm ist
+let cache = null; // Kalenderliste zwischenspeichern (1 h), solange die Function warm ist
+export let skipped = []; // übersprungene Sammlungen mit Grund (für ?calendars=1)
 
 export const caldavConfigured = () => Boolean(process.env.CALDAV_USER && process.env.CALDAV_PASSWORD);
 
@@ -41,7 +42,7 @@ async function dav(url, method, body, { depth = '0', fetchFn = fetch, trace } = 
   throw new Error('CalDAV: zu viele Weiterleitungen');
 }
 
-const PROP = (p) => `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop>${p}</d:prop></d:propfind>`;
+const PROP = (p) => `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/" xmlns:cs="http://calendarserver.org/ns/"><d:prop>${p}</d:prop></d:propfind>`;
 
 /** Kalenderfarbe (#RRGGBB[AA]) → nächster TRMNL-Farbton */
 export function hueFromHex(hex) {
@@ -66,9 +67,9 @@ export function hueFromHex(hex) {
 }
 
 /** Alle Terminkalender des Kontos: [{ name, url }] */
-export async function listCalendars(fetchFn = fetch, trace) {
+export async function listCalendars(fetchFn = fetch, trace, fresh = false) {
   const key = `${process.env.CALDAV_URL}|${process.env.CALDAV_USER}`;
-  if (!trace && cache?.key === key && Date.now() - cache.at < 6 * 3600e3) return cache.list;
+  if (!trace && !fresh && cache?.key === key && Date.now() - cache.at < 3600e3) return cache.list;
 
   const base = process.env.CALDAV_URL || DEFAULT_URL;
   const a = await dav(base, 'PROPFIND', PROP('<d:current-user-principal/>'), { fetchFn, trace });
@@ -81,16 +82,32 @@ export async function listCalendars(fetchFn = fetch, trace) {
   if (!homeHref) throw new Error('CalDAV: keine Kalender gefunden');
   const home = new URL(decode(homeHref).trim(), b.url).href;
 
-  const c = await dav(home, 'PROPFIND', PROP('<d:displayname/><d:resourcetype/><c:supported-calendar-component-set/><a:calendar-color/>'), { depth: '1', fetchFn, trace });
+  const c = await dav(home, 'PROPFIND', PROP('<d:displayname/><d:resourcetype/><c:supported-calendar-component-set/><a:calendar-color/><cs:source/>'), { depth: '1', fetchFn, trace });
   const list = [];
+  skipped = [];
   for (const r of responses(c.xml)) {
     const props = okProps(r);
     const type = inner(props, 'resourcetype') || '';
-    if (!/<(?:[\w-]+:)?calendar\b/i.test(type)) continue;
-    const comps = inner(props, 'supported-calendar-component-set');
-    if (comps !== null && comps !== '' && !/name\s*=\s*["']?VEVENT/i.test(comps)) continue; // Erinnerungslisten (VTODO) auslassen
     const href = decode(inner(r, 'href') || '').trim();
-    list.push({ name: decode(inner(props, 'displayname') || '').trim() || href, url: new URL(href, c.url).href, color: hueFromHex(decode(inner(props, 'calendar-color') || '').trim()) });
+    const name = decode(inner(props, 'displayname') || '').trim();
+    const color = hueFromHex(decode(inner(props, 'calendar-color') || '').trim());
+    // Abonnierte Kalender (Feiertage, Schulferien, Links): iCloud speichert nur die Quell-URL → ICS direkt laden
+    if (/<(?:[\w-]+:)?subscribed\b/i.test(type)) {
+      const src = decode(inner(inner(props, 'source') || '', 'href') || '').trim();
+      if (src) list.push({ name: name || src, url: src.replace(/^webcal:/i, 'https:'), color, subscribed: true });
+      else skipped.push({ name: name || href, reason: 'abonniert, aber ohne Quell-Link' });
+      continue;
+    }
+    if (!/<(?:[\w-]+:)?calendar\b/i.test(type)) {
+      if (name) skipped.push({ name, reason: 'kein Terminkalender' });
+      continue;
+    }
+    const comps = inner(props, 'supported-calendar-component-set');
+    if (comps !== null && comps !== '' && !/name\s*=\s*["']?VEVENT/i.test(comps)) { // Erinnerungslisten (VTODO)
+      skipped.push({ name: name || href, reason: 'Erinnerungsliste' });
+      continue;
+    }
+    list.push({ name: name || href, url: new URL(href, c.url).href, color });
   }
   if (list.length) cache = { key, at: Date.now(), list };
   return list;
@@ -121,6 +138,12 @@ export async function caldavTexts(from, to, fetchFn = fetch) {
   const texts = [];
   await Promise.all(chosen.map(async (cal) => {
     try {
+      if (cal.subscribed) { // öffentlicher ICS-Link, ohne Anmeldung
+        const res = await fetchFn(cal.url, { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        texts.push({ text: await res.text(), color: cal.color });
+        return;
+      }
       const { xml } = await dav(cal.url, 'REPORT', body, { depth: '1', fetchFn });
       for (const r of responses(xml)) {
         const data = inner(okProps(r), 'calendar-data');

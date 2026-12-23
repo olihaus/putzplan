@@ -3,7 +3,7 @@ import { addInterval, nextDueAfter, setupCalendar, yearDatesOf } from './schedul
 import { pruneSubs } from './push.mjs';
 import { trmnlData } from './trmnl.mjs';
 import { calendarData } from './calendar.mjs';
-import { caldavConfigured, listCalendars, caldavTexts } from './caldav.mjs';
+import { caldavConfigured, listCalendars, caldavTexts, skipped } from './caldav.mjs';
 
 const UNITS = ['day', 'week', 'month', 'year'];
 const SCHEDULES = ['once', 'completion', 'fixed', 'calendar'];
@@ -203,8 +203,13 @@ export function createApi({ store, photoStore, push, teamCode, secret, trmnlKey 
         }
         if (url.searchParams.get('calendars') === '1') { // Einrichtungshilfe: verfügbare CalDAV-Kalender
           if (!caldavConfigured()) throw new HttpError('CALDAV_USER / CALDAV_PASSWORD fehlen', 404);
-          const list = await listCalendars().catch((e) => { throw new HttpError(e.message, 502); });
-          return json({ calendars: list.map((c) => c.name), selected: process.env.CALDAV_CALENDARS || '(alle)' });
+          const list = await listCalendars(fetch, undefined, true).catch((e) => { throw new HttpError(e.message, 502); });
+          return json({
+            calendars: list.map((c) => c.name + (c.subscribed ? ' (abonniert)' : '')),
+            selected: process.env.CALDAV_CALENDARS || '(alle)',
+            not_shown: skipped,
+            note: 'Geburtstage und Kalender, die nur auf dem Gerät liegen (nicht iCloud), sind über iCloud nicht abrufbar.',
+          });
         }
         const [db, cal] = await Promise.all([load(), calendarData(url.searchParams)]);
         const res = json({ ...trmnlData(db, url.searchParams), ...cal });
