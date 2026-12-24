@@ -29,7 +29,7 @@ async function dav(url, method, body, { depth = '0', fetchFn = fetch, trace } = 
   let target = url;
   for (let hop = 0; hop < 5; hop++) {
     const res = await fetchFn(target, {
-      method, body, redirect: 'manual', signal: AbortSignal.timeout(10000),
+      method, body, redirect: 'manual', signal: AbortSignal.timeout(6000),
       headers: { Authorization: auth, Depth: depth, 'Content-Type': 'application/xml; charset=utf-8' },
     });
     if ([301, 302, 307, 308].includes(res.status) && res.headers.get('location')) { target = new URL(res.headers.get('location'), target).href; continue; }
@@ -139,7 +139,7 @@ export async function caldavTexts(from, to, fetchFn = fetch) {
   await Promise.all(chosen.map(async (cal) => {
     try {
       if (cal.subscribed) { // öffentlicher ICS-Link, ohne Anmeldung
-        const res = await fetchFn(cal.url, { signal: AbortSignal.timeout(8000) });
+        const res = await fetchFn(cal.url, { signal: AbortSignal.timeout(6000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         texts.push({ text: await res.text(), color: cal.color });
         return;

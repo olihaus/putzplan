@@ -102,7 +102,7 @@ export async function calendarData(q, now = new Date(), fetchFn = fetch) {
   const parse = (txt, color) => { try { return expand(ical.sync.parseICS(txt), first, last, now, color, q.get('palette') || 'bwry'); } catch { return []; } };
   const icsLists = off ? [] : urls.map(async (url, i) => {
     try {
-      const res = await fetchFn(url, { signal: AbortSignal.timeout(8000) });
+      const res = await fetchFn(url, { signal: AbortSignal.timeout(6000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return parse(await res.text(), ICS_HUES[i % ICS_HUES.length]);
     } catch (e) {
@@ -121,7 +121,16 @@ export async function calendarData(q, now = new Date(), fetchFn = fetch) {
       return [];
     }
   })()];
-  const lists = await Promise.all([...icsLists, ...davList]);
+  // Gesamtzeitlimit: Netlify bricht Functions nach 10 s ab – lieber ohne langsame Kalender antworten als gar nicht
+  const budget = Math.max(parseInt(process.env.CAL_TIMEOUT_MS || '7000', 10) || 7000, 1000);
+  const withBudget = (p, label) => new Promise((resolve) => {
+    const timer = setTimeout(() => { errors.push(`${label}: Zeitlimit überschritten`); resolve([]); }, budget);
+    p.then((v) => { clearTimeout(timer); resolve(v); }, () => { clearTimeout(timer); resolve([]); });
+  });
+  const lists = await Promise.all([
+    ...icsLists.map((p, i) => withBudget(p, `Kalender ${i + 1}`)),
+    ...davList.map((p) => withBudget(p, 'iCloud')),
+  ]);
   // Doppelte (gleicher Termin aus zwei Quellen) entfernen
   const seen = new Set();
   const events = lists.flat()
